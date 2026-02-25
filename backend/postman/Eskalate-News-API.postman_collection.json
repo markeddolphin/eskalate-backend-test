@@ -1,0 +1,195 @@
+{
+  "info": {
+    "name": "Eskalate News API",
+    "description": "RESTful API: Authors publish content, Readers consume it. Run **Login** first to get a token; use an **author** account for article and dashboard endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "articleId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Signup (Author)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Author\",\n  \"email\": \"author@test.com\",\n  \"password\": \"Strong1!pass\",\n  \"role\": \"author\"\n}"
+            },
+            "url": "{{base_url}}/auth/signup",
+            "description": "Register a new author. Password: 8+ chars, uppercase, lowercase, number, special char. Duplicate email returns 409."
+          }
+        },
+        {
+          "name": "Signup (Reader)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Reader\",\n  \"email\": \"reader@test.com\",\n  \"password\": \"Strong1!pass\",\n  \"role\": \"reader\"\n}"
+            },
+            "url": "{{base_url}}/auth/signup",
+            "description": "Register a new reader."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.Success && json.Object && json.Object.token) {",
+                  "    pm.collectionVariables.set('token', json.Object.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"author@test.com\",\n  \"password\": \"Strong1!pass\"\n}"
+            },
+            "url": "{{base_url}}/auth/login",
+            "description": "Returns JWT in Object.token. The collection automatically saves it to {{token}} for authenticated requests. Use author credentials for article/dashboard endpoints."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Articles",
+      "item": [
+        {
+          "name": "Create Article",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.Success && json.Object && json.Object.id) {",
+                  "    pm.collectionVariables.set('articleId', json.Object.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"My First Article\",\n  \"content\": \"This is the article content that is at least fifty characters long for validation.\",\n  \"category\": \"Tech\",\n  \"status\": \"Published\"\n}"
+            },
+            "url": "{{base_url}}/articles",
+            "description": "Author only. Title 1–150 chars, content min 50 chars. Status: Draft | Published. Saves created article id to {{articleId}}."
+          }
+        },
+        {
+          "name": "My Articles",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/articles/me?page=1&size=10",
+              "host": ["{{base_url}}"],
+              "path": ["articles", "me"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "includeDeleted", "value": "false" }
+              ]
+            },
+            "description": "Author only. Paginated list of own articles (draft + published). Set includeDeleted=true to include soft-deleted."
+          }
+        },
+        {
+          "name": "Public Feed",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/articles?page=1&size=10",
+              "host": ["{{base_url}}"],
+              "path": ["articles"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "category", "value": "Tech", "disabled": true },
+                { "key": "author", "value": "Test", "disabled": true },
+                { "key": "q", "value": "keyword", "disabled": true }
+              ]
+            },
+            "description": "Public. Only published, non-deleted. Optional: category (exact), author (partial name), q (keyword in title)."
+          }
+        },
+        {
+          "name": "Get Article by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/articles/{{articleId}}",
+            "description": "Optional: add Authorization Bearer {{token}} to record reader. Creates ReadLog. Returns 404 if article is deleted."
+          }
+        },
+        {
+          "name": "Update Article",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Title\",\n  \"status\": \"Published\"\n}"
+            },
+            "url": "{{base_url}}/articles/{{articleId}}",
+            "description": "Author only; must own the article. Partial body: title?, content?, category?, status?."
+          }
+        },
+        {
+          "name": "Delete Article (soft)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+            "method": "DELETE",
+            "url": "{{base_url}}/articles/{{articleId}}",
+            "description": "Author only; soft delete (sets DeletedAt). GET by id will then return 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Author",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}" }] },
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/author/dashboard?page=1&size=10",
+              "host": ["{{base_url}}"],
+              "path": ["author", "dashboard"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" }
+              ]
+            },
+            "description": "Author only. Paginated list of own articles (excluding soft-deleted) with TotalViews from DailyAnalytics."
+          }
+        }
+      ]
+    }
+  ]
+}
